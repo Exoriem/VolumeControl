@@ -40,7 +40,8 @@ public partial class MixerWindow : Window
         ShowRelease();
         (Loc.Language == "pl" ? LangPl : LangEn).IsChecked = true;
         _loading = false;
-        Deactivated += (_, _) => { if (!_settings.Pinned) HideMixer(); };
+        Activated += (_, _) => Dispatcher.BeginInvoke(() => { if (_open && IsActive) GlobalWheel.Start(TurnMaster); }, System.Windows.Threading.DispatcherPriority.Background);
+        Deactivated += (_, _) => { GlobalWheel.Stop(); if (!_settings.Pinned) HideMixer(); };
         Frame.SizeChanged += (_, _) => { if (_open) Dispatcher.BeginInvoke(ClipToFrame, System.Windows.Threading.DispatcherPriority.Loaded); else ClipToFrame(); };
         Closing += (_, e) => { if (!App.Quitting) { e.Cancel = true; HideMixer(); } };
         SourceInitialized += (_, _) =>
@@ -114,6 +115,7 @@ public partial class MixerWindow : Window
     {
         if (!_open) return;
         _open = false;
+        GlobalWheel.Stop();
         FrameClock.Tick -= OnFrame;
         _model.Engine.UiVisible = false;
         _hiddenAt = Environment.TickCount64;
@@ -228,6 +230,18 @@ public partial class MixerWindow : Window
     {
         if (_settings.Pinned) Pin.Foreground = (Brush)FindResource("Accent"); else Pin.ClearValue(ForegroundProperty);
         Pin.Content = _settings.Pinned ? "\uE77A" : "\uE718";
+    }
+
+    void TurnMaster(int notches) => _model.Volume += notches;
+
+    /// The wheel belongs to the slider under the pointer, or to a list too long to fit. Anywhere else it is the system volume.
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnPreviewMouseWheel(e);
+        for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o))
+            if (o is DragBar or ScrollViewer { ScrollableHeight: > 0 }) return;
+        TurnMaster(Math.Sign(e.Delta));
+        e.Handled = true;
     }
 
     void OnScrolled(object s, ScrollChangedEventArgs e) { if (e.VerticalChange != 0) DragBar.WheelBlockedUntil = Environment.TickCount64 + 350; }

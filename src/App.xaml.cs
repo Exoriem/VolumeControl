@@ -64,7 +64,7 @@ public partial class App : Application
 
         _tray.LeftClick += _window.Toggle;
         _tray.MiddleClick += () => _engine.SetMasterMute(!_engine.MasterMuted);
-        _tray.Wheel += n => _engine.SetMaster(MathF.Round(_engine.MasterVolume * 100 + n * 2) / 100);
+        _tray.Wheel += n => { if (!GlobalWheel.On) _engine.SetMaster(MathF.Round(_engine.MasterVolume * 100 + n * 2) / 100); };
         _tray.RightClick += TrayMenu;
         Loc.Changed += UpdateTray;
         _engine.Changed += QueueTrayUpdate;

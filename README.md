@@ -17,6 +17,8 @@ Pobierz `VolumeControl.exe` z [wydań](https://github.com/Exoriem/VolumeControl/
 
 Ikona: lewy przycisk otwiera mikser, środkowy wycisza, prawy pokazuje menu, a kółko zmienia głośność.
 
+Gdy mikser jest otwarty, kółko zmienia głośność systemu na całym ekranie, dopóki nie klikniesz gdzie indziej. Nad suwakiem aplikacji zmienia głośność tej aplikacji.
+
 ## Jak działa limit
 
 - Program co około 4 ms czyta poziom każdej aplikacji i ścisza tylko tę, która przekracza limit. Głośności systemu nie rusza.

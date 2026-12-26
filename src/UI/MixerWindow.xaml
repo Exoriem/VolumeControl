@@ -1,0 +1,160 @@
+<Window x:Class="VolumeControl.UI.MixerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:VolumeControl.UI" Title="VolumeControl" Width="400" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="Vis"/>
+    <Style x:Key="Shown" TargetType="FrameworkElement"/>
+
+    <DataTemplate x:Key="Row" DataType="{x:Type ui:RowModel}">
+      <Grid Margin="16,9,10,9" x:Name="R">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition Height="26"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <Grid Width="26" Height="26" HorizontalAlignment="Left">
+          <Image x:Name="Img" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <TextBlock x:Name="Fallback" Text="&#xECAA;" FontFamily="{StaticResource Icons}" TextOptions.TextRenderingMode="Grayscale" FontSize="20" Foreground="{StaticResource Quiet}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+        </Grid>
+        <DockPanel Grid.Column="1" Grid.ColumnSpan="2">
+          <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="28" Height="26" Margin="4,0,0,0" Content="&#xE712;" Click="OnRowMenu" ToolTip="{DynamicResource L.More}" AutomationProperties.Name="{DynamicResource L.More}"/>
+          <ToggleButton DockPanel.Dock="Right" x:Name="Lim" Style="{StaticResource Pill}" Content="{DynamicResource L.Limit}" IsChecked="{Binding LimitOn}" VerticalAlignment="Center" ToolTip="{DynamicResource L.LimitTip}"/>
+          <TextBlock x:Name="N" Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,1"/>
+        </DockPanel>
+
+        <ToggleButton x:Name="Mute" Grid.Row="1" Style="{StaticResource IconButton}" Width="28" Height="26" Margin="-1,0,0,0" HorizontalAlignment="Left" Content="{Binding Glyph}" IsChecked="{Binding Muted}" ToolTip="{DynamicResource L.Mute}" AutomationProperties.Name="{DynamicResource L.Mute}"/>
+        <ui:VolumeSlider Grid.Row="1" Grid.Column="1" Height="26" Margin="-8,0,0,0" Value="{Binding Volume, Mode=TwoWay}" Silenced="{Binding Muted}" AutomationProperties.Name="{Binding Name}"/>
+        <ui:ValueBox Grid.Row="1" Grid.Column="2" Width="36" Value="{Binding Volume}" Margin="0,0,1,1" AutomationProperties.Name="{Binding Name}"/>
+
+        <ui:LimitMeter Grid.Row="2" Grid.Column="1" Margin="-8,0,0,0" Source="{Binding Channel}" Armed="{Binding LimitOn}" Value="{Binding Limit, Mode=TwoWay}"
+                       ToolTip="{DynamicResource L.LimitBarTip}" AutomationProperties.Name="{DynamicResource L.LimitName}"/>
+        <ui:ValueBox Grid.Row="2" Grid.Column="2" Width="36" Minimum="1" Value="{Binding Limit}" Foreground="{StaticResource Limit}" Margin="0,0,1,1" AutomationProperties.Name="{DynamicResource L.LimitName}" Visibility="{Binding LimitOn, Converter={StaticResource Vis}}"/>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding Channel.IsSystem}" Value="True"><Setter TargetName="Fallback" Property="Text" Value="&#xE770;"/></DataTrigger>
+        <DataTrigger Binding="{Binding Active}" Value="False"><Setter TargetName="N" Property="Foreground" Value="{StaticResource Quiet}"/><Setter TargetName="Img" Property="Opacity" Value="0.6"/></DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style x:Key="SettingTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/></Style>
+    <Style x:Key="SettingHint" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Quiet}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+  </Window.Resources>
+
+  <Border BorderBrush="{StaticResource Line}" BorderThickness="1">
+    <Grid x:Name="Root" ClipToBounds="True">
+      <Grid.RenderTransform><TranslateTransform x:Name="Slide"/></Grid.RenderTransform>
+
+      <!-- Mixer -->
+      <DockPanel x:Name="MixerPage">
+        <StackPanel DockPanel.Dock="Top" Background="{StaticResource Panel}">
+          <DockPanel Margin="8,8,8,0" MouseLeftButtonDown="OnHeaderDrag" Background="Transparent">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;" Click="OnOpenSettings" ToolTip="{DynamicResource L.Settings}" AutomationProperties.Name="{DynamicResource L.Settings}"/>
+            <ToggleButton x:Name="Pin" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE718;" Checked="OnPin" Unchecked="OnPin" ToolTip="{DynamicResource L.PinTip}" AutomationProperties.Name="{DynamicResource L.Pin}"/>
+            <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Width="38" Content="&#xE7F5;" Click="OnSoundPanel" ToolTip="{DynamicResource L.SoundPanel}" AutomationProperties.Name="{DynamicResource L.SoundPanel}"/>
+            <Button Style="{StaticResource Flat}" HorizontalAlignment="Left" Click="OnDevices" ToolTip="{DynamicResource L.DeviceTip}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Icons}" TextOptions.TextRenderingMode="Grayscale" FontSize="9" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="8,2,0,0"/>
+                <TextBlock Text="{Binding Device}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+          </DockPanel>
+          <Grid Margin="8,2,10,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
+            <ToggleButton Style="{StaticResource IconButton}" Width="38" Height="38" FontSize="20" Content="{Binding Glyph}" IsChecked="{Binding Muted}" ToolTip="{DynamicResource L.MuteAll}" AutomationProperties.Name="{DynamicResource L.MuteAll}"/>
+            <ui:VolumeSlider x:Name="Master" Grid.Column="1" Height="38" Thickness="6" Value="{Binding Volume, Mode=TwoWay}" Silenced="{Binding Muted}" AutomationProperties.Name="{DynamicResource L.Master}"/>
+            <ui:ValueBox Grid.Column="2" Width="62" Value="{Binding Volume}" FontSize="28" FontWeight="Light" Padding="0,-3,3,0" AutomationProperties.Name="{DynamicResource L.Master}"/>
+          </Grid>
+          <Rectangle Height="1" Fill="{StaticResource Line}"/>
+          <Grid Margin="16,10,16,12">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <StackPanel Margin="0,0,12,6">
+              <TextBlock Text="{DynamicResource L.GlobalLimit}" FontSize="14"/>
+              <TextBlock x:Name="LimitHint" Foreground="{StaticResource Quiet}" FontSize="12" TextWrapping="Wrap" Margin="0,1,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{DynamicResource L.GlobalOff}"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding LimitOn}" Value="True"><Setter Property="Text" Value="{DynamicResource L.GlobalOn}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              </TextBlock>
+            </StackPanel>
+            <ToggleButton Grid.Column="1" Style="{StaticResource Switch}" Tag="{StaticResource Limit}" HorizontalAlignment="Right" IsChecked="{Binding LimitOn}" AutomationProperties.Name="{DynamicResource L.GlobalLimit}"/>
+            <ui:LimitMeter Grid.Row="1" Margin="-8,0,0,0" Source="{Binding Mix}" Armed="{Binding LimitOn}" Value="{Binding Limit, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource L.GlobalLimit}"
+                           ToolTip="{DynamicResource L.GlobalTip}"/>
+            <ui:ValueBox Grid.Row="1" Grid.Column="1" Width="36" Minimum="1" Value="{Binding Limit}" Foreground="{StaticResource Limit}" Margin="0,0,-5,1" AutomationProperties.Name="{DynamicResource L.GlobalLimit}" Visibility="{Binding LimitOn, Converter={StaticResource Vis}}"/>
+          </Grid>
+          <Border x:Name="Conflict" Background="#26F5C542" Padding="16,9" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" FontSize="12" Text="{DynamicResource L.Conflict}"/>
+          </Border>
+          <Rectangle Height="1" Fill="{StaticResource Line}"/>
+        </StackPanel>
+        <Grid>
+          <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnScrolled" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource Row}" Focusable="False" Margin="0,5"/>
+          </ScrollViewer>
+          <TextBlock Text="{DynamicResource L.Empty}" Foreground="{StaticResource Quiet}" TextWrapping="Wrap" TextAlignment="Center" Margin="40,28" Visibility="{Binding Empty, Converter={StaticResource Vis}}"/>
+        </Grid>
+      </DockPanel>
+
+      <!-- Settings -->
+      <DockPanel x:Name="SettingsPage" Visibility="Collapsed">
+        <DockPanel DockPanel.Dock="Top" Margin="8,8,8,4" MouseLeftButtonDown="OnHeaderDrag" Background="Transparent">
+          <Button x:Name="Back" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="OnCloseSettings" ToolTip="{DynamicResource L.BackTip}" AutomationProperties.Name="{DynamicResource L.Back}"/>
+          <TextBlock Text="{DynamicResource L.Settings}" FontSize="16" VerticalAlignment="Center" Margin="8,0,0,2"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="16,6,16,16">
+            <DockPanel Margin="0,0,0,18">
+              <Border DockPanel.Dock="Right" Background="{StaticResource Panel2}" CornerRadius="4" Padding="2" Width="180">
+                <UniformGrid Rows="1">
+                  <RadioButton x:Name="LangPl" GroupName="Lang" Style="{StaticResource Segment}" Content="Polski" Checked="OnLanguage"/>
+                  <RadioButton x:Name="LangEn" GroupName="Lang" Style="{StaticResource Segment}" Content="English" Checked="OnLanguage"/>
+                </UniformGrid>
+              </Border>
+              <TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Language}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Release}"/>
+            <TextBlock x:Name="ReleaseHint" Style="{StaticResource SettingHint}"/>
+            <Border Background="{StaticResource Panel2}" CornerRadius="4" Padding="2" Margin="0,8,0,18">
+              <UniformGrid Rows="1">
+                <RadioButton x:Name="RInstant" Style="{StaticResource Segment}" Content="{DynamicResource L.Instant}" Checked="OnRelease"/>
+                <RadioButton x:Name="RFast" Style="{StaticResource Segment}" Content="{DynamicResource L.Fast}" Checked="OnRelease"/>
+                <RadioButton x:Name="RNormal" Style="{StaticResource Segment}" Content="{DynamicResource L.Normal}" Checked="OnRelease"/>
+                <RadioButton x:Name="RSlow" Style="{StaticResource Segment}" Content="{DynamicResource L.Slow}" Checked="OnRelease"/>
+              </UniformGrid>
+            </Border>
+            <DockPanel Margin="0,0,0,16">
+              <ToggleButton x:Name="AutoStart" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnAutoStart" Unchecked="OnAutoStart" AutomationProperties.Name="{DynamicResource L.Autostart}"/>
+              <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Autostart}"/></StackPanel>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,18">
+              <ToggleButton x:Name="HideWin" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnHideWindowsIcon" Unchecked="OnHideWindowsIcon" AutomationProperties.Name="{DynamicResource L.Replace}"/>
+              <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Replace}"/>
+                <TextBlock Style="{StaticResource SettingHint}" Text="{DynamicResource L.ReplaceHint}"/></StackPanel>
+            </DockPanel>
+            <TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Hotkeys}"/>
+            <TextBlock x:Name="HotkeyHint" Style="{StaticResource SettingHint}" Text="{DynamicResource L.HotkeysHint}"/>
+            <StackPanel x:Name="HotkeyList" Margin="0,8,0,0"/>
+            <Border Background="{StaticResource Panel2}" CornerRadius="6" Padding="16,12,16,9" Margin="0,14,0,0">
+              <StackPanel HorizontalAlignment="Center">
+                <TextBlock HorizontalAlignment="Center"><Run Text="{DynamicResource L.Creator}"/><Run Text="Exoriem" FontWeight="SemiBold"/></TextBlock>
+                <Button Style="{StaticResource Link}" Click="OnGitHub" Margin="0,5,0,0" AutomationProperties.Name="https://github.com/Exoriem">
+                  <StackPanel Orientation="Horizontal">
+                    <!-- Same outline GitHub mark as in the other apps (wspolne/brand.js) -->
+                    <Viewbox Width="17" Height="17" Margin="0,1,8,0">
+                      <Path Width="24" Height="24" Stroke="{StaticResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                            Data="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4M9 18c-4.51 2-5-2-7-2"/>
+                    </Viewbox>
+                    <TextBlock Text="https://github.com/Exoriem" FontWeight="SemiBold" VerticalAlignment="Center">
+                      <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter Property="TextDecorations" Value="Underline"/></DataTrigger>
+                      </Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{DynamicResource L.BuiltOn}" Foreground="{StaticResource Quiet}" FontSize="12" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
+  </Border>
+</Window>

@@ -6,7 +6,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using VolumeControl.Audio;
 using VolumeControl.Shell;
 
@@ -17,6 +16,9 @@ public partial class MixerWindow : Window
     [LibraryImport("user32.dll")] private static partial IntPtr GetWindowLongPtrW(IntPtr h, int i);
     [LibraryImport("user32.dll")] private static partial IntPtr SetWindowLongPtrW(IntPtr h, int i, IntPtr v);
     [LibraryImport("dwmapi.dll")] private static partial int DwmSetWindowAttribute(IntPtr h, int attr, in int value, int size);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmFlush();
+    [LibraryImport("gdi32.dll")] private static partial IntPtr CreateRectRgn(int l, int t, int r, int b);
+    [LibraryImport("user32.dll")] private static partial int SetWindowRgn(IntPtr h, IntPtr rgn, [MarshalAs(UnmanagedType.Bool)] bool redraw);
 
     readonly MixerModel _model;
     readonly Settings _settings;
@@ -24,7 +26,9 @@ public partial class MixerWindow : Window
     Hotkeys? _hotkeys;
     long _hiddenAt;
     bool _loading = true; // setting a switch from code must not count as the user flipping it
-    bool _moved, _open;
+    bool _open;
+    IntPtr _handle;
+    (Point cursor, double left, double top)? _drag;
 
     public MixerWindow(MixerModel model, Settings settings, TrayIcon tray)
     {
@@ -37,13 +41,13 @@ public partial class MixerWindow : Window
         (Loc.Language == "pl" ? LangPl : LangEn).IsChecked = true;
         _loading = false;
         Deactivated += (_, _) => { if (!_settings.Pinned) HideMixer(); };
-        SizeChanged += (_, _) => { if (_open && !_moved) Anchor(); };
+        Frame.SizeChanged += (_, _) => { if (_open) Dispatcher.BeginInvoke(ClipToFrame, System.Windows.Threading.DispatcherPriority.Loaded); else ClipToFrame(); };
         Closing += (_, e) => { if (!App.Quitting) { e.Cancel = true; HideMixer(); } };
         SourceInitialized += (_, _) =>
         {
-            var h = new WindowInteropHelper(this).Handle;
-            SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x80); // tool window: not in Alt+Tab
-            DwmSetWindowAttribute(h, 33, 2, 4); // rounded on Windows 11, ignored on 10
+            _handle = new WindowInteropHelper(this).Handle;
+            SetWindowLongPtrW(_handle, -20, GetWindowLongPtrW(_handle, -20) | 0x80); // tool window: not in Alt+Tab
+            DwmSetWindowAttribute(_handle, 3, 1, 4); // no Windows open/close animation either
         };
     }
 
@@ -94,23 +98,16 @@ public partial class MixerWindow : Window
         ShowPage(false);
         // Both would react to the same loud sound, one on the system volume and one on the app.
         Conflict.Visibility = System.Diagnostics.Process.GetProcessesByName("SoundLock").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _moved = false;
         _model.Engine.UiVisible = true;
         _model.Engine.Wake();
         FrameClock.Tick += OnFrame;
+        Cloak(true); // until the first frame is drawn, or the previous contents would flash
         Show();
-        UpdateLayout();
         Anchor();
         Activate();
-        TrayIcon.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        TrayIcon.SetForegroundWindow(_handle);
         Master.Focus();
-        if (SystemParameters.ClientAreaAnimation)
-        {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var t = TimeSpan.FromMilliseconds(130);
-            Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(24, 0, t) { EasingFunction = ease });
-            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, t));
-        }
+        AfterRender(() => Cloak(false));
     }
 
     void HideMixer()
@@ -135,10 +132,29 @@ public partial class MixerWindow : Window
     void Anchor()
     {
         var a = SystemParameters.WorkArea;
-        MaxHeight = Math.Min(a.Height, 860);
-        Left = a.Left > 0 ? a.Left : a.Right - ActualWidth;
-        Top = a.Top > 0 ? a.Top : a.Bottom - ActualHeight;
+        bool top = a.Top > 0;
+        Height = Math.Min(a.Height, 860);
+        Left = a.Left > 0 ? a.Left : a.Right - Width;
+        Top = top ? a.Top : a.Bottom - Height;
+        Frame.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        UpdateLayout();
+        ClipToFrame();
     }
+
+    // The window itself never changes size: Windows would stretch the old picture before we draw the new one,
+    // which shows as a jump. It keeps its full height and only the part covered by Frame is visible and clickable.
+
+    void ClipToFrame()
+    {
+        if (_handle == 0) return;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY, y = Frame.TranslatePoint(new(0, 0), this).Y;
+        SetWindowRgn(_handle, CreateRectRgn(0, (int)Math.Round(y * scale), (int)Math.Ceiling(Width * scale), (int)Math.Round((y + Frame.ActualHeight) * scale)), true);
+    }
+
+    /// Runs once the current layout has been drawn and is on the screen.
+    void AfterRender(Action run) => Dispatcher.BeginInvoke(() => { DwmFlush(); DwmFlush(); run(); }, System.Windows.Threading.DispatcherPriority.Loaded);
+
+    void Cloak(bool on) => DwmSetWindowAttribute(_handle, 13, on ? 1 : 0, 4);
 
     void ShowPage(bool settings)
     {
@@ -163,7 +179,41 @@ public partial class MixerWindow : Window
         base.OnPreviewMouseDown(e);
     }
 
-    void OnHeaderDrag(object s, MouseButtonEventArgs e) { if (_settings.Pinned) { _moved = true; DragMove(); } }
+    // Dragging by hand: the invisible part of the window may go off screen, which DragMove would push back.
+
+    void OnHeaderDrag(object s, MouseButtonEventArgs e)
+    {
+        if (_settings.Pinned && CaptureMouse()) _drag = (PointToScreen(e.GetPosition(this)), Left, Top);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_drag is not { } d) return;
+        var by = (PointToScreen(e.GetPosition(this)) - d.cursor) / VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double inset = Frame.TranslatePoint(new(0, 0), this).Y;
+        Left = d.left + by.X;
+        Top = Math.Clamp(d.top + by.Y, SystemParameters.VirtualScreenTop - inset, SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60 - inset);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { base.OnMouseLeftButtonUp(e); if (_drag != null) ReleaseMouseCapture(); }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_drag == null || e.OriginalSource != this) return;
+        _drag = null;
+        // Grow towards the middle of the screen: down when in the upper half, up when in the lower one.
+        double y = Top + Frame.TranslatePoint(new(0, 0), this).Y;
+        bool upper = y + Frame.ActualHeight / 2 < SystemParameters.WorkArea.Top + SystemParameters.WorkArea.Height / 2;
+        if (upper == (Frame.VerticalAlignment == VerticalAlignment.Top)) return;
+        Cloak(true);
+        Frame.VerticalAlignment = upper ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        Top = upper ? y : y + Frame.ActualHeight - Height;
+        UpdateLayout();
+        ClipToFrame();
+        AfterRender(() => Cloak(false));
+    }
 
     void OnPin(object s, RoutedEventArgs e)
     {
@@ -171,7 +221,7 @@ public partial class MixerWindow : Window
         _settings.Pinned = Pin.IsChecked == true;
         _settings.SaveSoon();
         PaintPin();
-        if (!_settings.Pinned) { _moved = false; Anchor(); }
+        if (!_settings.Pinned) Anchor();
     }
 
     void PaintPin()
@@ -182,7 +232,42 @@ public partial class MixerWindow : Window
 
     void OnScrolled(object s, ScrollChangedEventArgs e) { if (e.VerticalChange != 0) DragBar.WheelBlockedUntil = Environment.TickCount64 + 350; }
 
-    static void Open(ContextMenu m, UIElement at) { m.PlacementTarget = at; m.Placement = PlacementMode.Bottom; m.IsOpen = true; }
+    ContextMenu? _menu;
+    UIElement? _dismissed;
+    long _menuClosedAt;
+
+    /// A second click on the same button only closes the menu: pressing the mouse has already closed it, so that click must not reopen it.
+    void Open(Func<ContextMenu> build, object button, PlacementMode side = PlacementMode.Bottom)
+    {
+        var at = (UIElement)button;
+        if (_dismissed == at) { _dismissed = null; return; }
+        if (_menu?.PlacementTarget == at && Environment.TickCount64 - _menuClosedAt < 50) return; // pressed without a mouse: closed by this very click
+        if (_menu is { IsOpen: true } open)
+        {
+            open.IsOpen = false;
+            if (open.PlacementTarget == at) return;
+        }
+        var m = _menu = build();
+        if (m.Items.Count == 0) return;
+        m.PlacementTarget = at;
+        m.Placement = side;
+        m.IsOpen = true;
+        // Not the Closed event: that one comes late, often after the button is already released.
+        var isOpen = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ContextMenu.IsOpenProperty, typeof(ContextMenu));
+        void OnClosing(object? s, EventArgs e)
+        {
+            isOpen.RemoveValueChanged(m, OnClosing);
+            _menuClosedAt = Environment.TickCount64;
+            if (Mouse.LeftButton == MouseButtonState.Pressed && new Rect(at.RenderSize).Contains(Mouse.GetPosition(at))) _dismissed = at;
+        }
+        isOpen.AddValueChanged(m, OnClosing);
+    }
+
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseLeftButtonUp(e);
+        Dispatcher.BeginInvoke(() => _dismissed = null); // after the click, if there was one
+    }
 
     static MenuItem Item(string text, bool check, Action run)
     {
@@ -191,21 +276,35 @@ public partial class MixerWindow : Window
         return i;
     }
 
-    void OnDevices(object s, RoutedEventArgs e)
+    void OnDevices(object s, RoutedEventArgs e) => Open(() =>
     {
         var m = new ContextMenu();
         foreach (var d in _model.Engine.Devices) m.Items.Add(Item(d.Name, d.IsDefault, () => _model.Engine.SetDefaultDevice(d.Id)));
-        if (m.Items.Count > 0) Open(m, (UIElement)s);
-    }
+        return m;
+    }, s);
 
-    void OnRowMenu(object s, RoutedEventArgs e)
+    void OnRowMenu(object s, RoutedEventArgs e) => Open(() =>
     {
         var row = (RowModel)((FrameworkElement)s).DataContext;
         var m = new ContextMenu();
-        if (!row.Channel.IsSystem) m.Items.Add(Item(Loc.T("MenuBackground"), row.MuteInBackground, () => row.MuteInBackground ^= true));
+        var (engine, app) = (_model.Engine, row.Channel);
+        var devices = engine.Devices;
+        if (!app.IsSystem && AppRouting.Available && (devices.Count > 1 || app.Output != null))
+        {
+            string now = app.Output == null ? Loc.T("MenuOutputDefault") : row.OutputShort ?? Loc.T("MenuOutputGone");
+            var label = new TextBlock { Text = Loc.T("MenuOutput") };
+            label.Inlines.Add(new System.Windows.Documents.Run(now) { Foreground = (Brush)FindResource("Accent") });
+            var list = new MenuItem { Header = label };
+            AutomationProperties.SetName(list, Loc.T("MenuOutput") + now);
+            list.Items.Add(Item(Loc.T("MenuOutputDefault"), app.Output == null, () => engine.SetOutput(app, null)));
+            foreach (var d in devices) list.Items.Add(Item(d.Name, d.Id == app.Output, () => engine.SetOutput(app, d.Id)));
+            m.Items.Add(list);
+            m.Items.Add(new Separator());
+        }
+        if (!app.IsSystem) m.Items.Add(Item(Loc.T("MenuBackground"), row.MuteInBackground, () => row.MuteInBackground ^= true));
         m.Items.Add(Item(Loc.T("MenuSkip"), row.SkipGlobal, () => row.SkipGlobal ^= true));
-        Open(m, (UIElement)s);
-    }
+        return m;
+    }, s, PlacementMode.Top);
 
     // ---- Settings page ----
 

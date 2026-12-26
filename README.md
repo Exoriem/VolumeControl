@@ -2,9 +2,12 @@
 
 Mikser głośności dla Windows z limitem, który ścisza za głośne dźwięki. Autor: [Exoriem](https://github.com/Exoriem).
 
+Pobierz `VolumeControl.exe` z [wydań](https://github.com/Exoriem/VolumeControl/releases/latest) i uruchom. To jeden plik, bez instalacji. Wymaga Windows 10/11 64-bit i [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).
+
 ## Funkcje
 
 - **Mikser:** głośność systemu i każdej aplikacji osobno, wyciszanie, zmiana urządzenia wyjściowego; wartość można przeciągnąć, zmienić kółkiem myszy albo wpisać
+- **Osobne urządzenie dla aplikacji:** np. gra na słuchawkach, a muzyka na głośnikach (menu „…” przy aplikacji)
 - **Limit:** dla całego systemu albo osobno dla aplikacji; podgłaśniasz ciche dźwięki (np. kroki w grze), a głośne (strzały) są ściszane do ustawionego poziomu
 - **Powrót po głośnym dźwięku:** natychmiast, szybki, normalny lub wolny
 - **Wyciszanie w tle:** aplikacja milknie, gdy jej okno nie jest aktywne

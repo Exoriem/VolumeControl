@@ -60,12 +60,10 @@ public abstract class DragBar : RangeBase
     }
 
     protected double Usable => Math.Max(1, ActualWidth - 2 * Pad);
-    protected virtual double ToPosition(double value) => value / 100;
-    protected virtual double FromPosition(double pos) => pos * 100;
-    protected double X(double value) => Pad + Usable * Math.Clamp(ToPosition(value), 0, 1);
+    protected double X(double value) => Pad + Usable * Math.Clamp(value / 100, 0, 1);
 
     void SetFromMouse(MouseEventArgs e) =>
-        Value = Math.Round(Math.Clamp(FromPosition(Math.Clamp((e.GetPosition(this).X - Pad) / Usable, 0, 1)), Minimum, Maximum));
+        Value = Math.Round(Math.Clamp((e.GetPosition(this).X - Pad) / Usable * 100, Minimum, Maximum));
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); CaptureMouse(); SetFromMouse(e); InvalidateVisual(); e.Handled = true; }
     protected override void OnMouseMove(MouseEventArgs e) { if (IsMouseCaptured) SetFromMouse(e); }
@@ -125,7 +123,7 @@ public sealed class VolumeSlider : DragBar
 }
 
 /// Live level with a draggable ceiling. Green is what you hear, red is what the limiter took away.
-/// The scale is stretched at the quiet end, where most listening happens.
+/// Same scale as the volume sliders.
 public sealed class LimitMeter : DragBar
 {
     public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(nameof(Source), typeof(ILevelSource), typeof(LimitMeter));
@@ -157,14 +155,11 @@ public sealed class LimitMeter : DragBar
         if (on) FrameClock.Tick += OnTick; else FrameClock.Tick -= OnTick;
     }
 
-    protected override double ToPosition(double value) => Math.Sqrt(value / 100);
-    protected override double FromPosition(double pos) => pos * pos * 100;
-
     void OnTick(double dt)
     {
         if (Source is not { } s) return;
         double fall = dt * 0.9;
-        double i = Math.Max(Math.Sqrt(s.TakeIn()), _in - fall), o = Math.Max(Math.Sqrt(s.TakeOut()), _out - fall), c = Math.Sqrt(s.Ceiling);
+        double i = Math.Max(s.TakeIn(), _in - fall), o = Math.Max(s.TakeOut(), _out - fall), c = s.Ceiling;
         i = Math.Clamp(i, 0, 1); o = Math.Clamp(o, 0, 1);
         if (Math.Abs(i - _in) < 0.002 && Math.Abs(o - _out) < 0.002 && Math.Abs(c - _ceiling) < 0.001) return;
         (_in, _out, _ceiling) = (i, o, c);

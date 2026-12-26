@@ -148,12 +148,19 @@
       <Border x:Name="B" Background="Transparent" CornerRadius="3" Padding="8,7,16,7">
         <DockPanel>
           <TextBlock x:Name="C" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="12" Width="22" VerticalAlignment="Center" Foreground="{StaticResource Accent}" Visibility="Hidden"/>
+          <TextBlock x:Name="More" DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="16,1,-6,0" VerticalAlignment="Center" Foreground="{StaticResource Quiet}" Visibility="Collapsed"/>
+          <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-5" Focusable="False" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+            <Border Background="{StaticResource Panel2}" BorderBrush="#3A404D" BorderThickness="1" Padding="4">
+              <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </Popup>
           <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
         </DockPanel>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#343A47"/></Trigger>
         <Trigger Property="IsChecked" Value="True"><Setter TargetName="C" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="HasItems" Value="True"><Setter TargetName="More" Property="Visibility" Value="Visible"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Quiet}"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>

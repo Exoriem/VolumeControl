@@ -95,6 +95,18 @@ public sealed class AudioEngine : IDisposable
         _rescan = true;
     });
 
+    /// Makes one app play on the given device, or on whichever is the default when null.
+    public void SetOutput(Channel c, string? deviceId) => Post(() =>
+    {
+        c.KeepUntil = Environment.TickCount64 + 6000;
+        foreach (int pid in c.Sessions.Select(s => s.Pid).Distinct())
+        {
+            try { AppRouting.Set(pid, deviceId); }
+            catch (Exception e) { if (AudioNative.ProcessPath(pid) != null) Error?.Invoke(e); } // else it has just quit
+        }
+        _rescan = true;
+    });
+
     public string? ForegroundKey()
     {
         AudioNative.GetWindowThreadProcessId(AudioNative.GetForegroundWindow(), out int pid);
@@ -194,7 +206,7 @@ public sealed class AudioEngine : IDisposable
             if (!c.MuteInBackground) c.EffectiveMute = c.Muted;
             else if (slow && foreground != OwnKey) c.EffectiveMute = c.Muted || (foreground != null && foreground != c.Key);
 
-            float raw = 0, loudestDevice = 0;
+            float raw = 0, loudestDevice = 0, loudestActive = 0;
             bool active = false;
             foreach (var s in c.Sessions)
             {
@@ -202,7 +214,7 @@ public sealed class AudioEngine : IDisposable
                 {
                     int hr = s.Control.GetState(out int state);
                     if (hr < 0 || state == 2) { _rescan = true; continue; }
-                    active |= state == 1;
+                    if (state == 1) { active = true; loudestActive = Math.Max(loudestActive, s.Device.Amplitude); }
                 }
                 if (s.Meter.GetPeakValue(out float peak) >= 0) raw += peak * s.Device.Amplitude;
                 loudestDevice = Math.Max(loudestDevice, s.Device.Amplitude);
@@ -210,7 +222,7 @@ public sealed class AudioEngine : IDisposable
             if (slow)
             {
                 c.Active = active;
-                c.CeilingLevel = c.EffectiveMute ? 0 : Loudness.FromAmplitude(loudestDevice * c.Volume);
+                c.CeilingLevel = c.EffectiveMute ? 0 : Loudness.FromAmplitude((active ? loudestActive : loudestDevice) * c.Volume);
             }
             if (raw > 0) sound = true;
             c.Level = c.EffectiveMute ? 0 : raw * c.Volume;
@@ -312,7 +324,9 @@ public sealed class AudioEngine : IDisposable
                 if (!s.Seen && (Math.Abs(s.LastVolume - c.Volume) > VolumeEpsilon || s.LastMute != c.Muted))
                     _remembered[c.Key] = new(c.Volume, c.Muted);
             c.Sessions.RemoveAll(s => !s.Seen);
-            if (c.Sessions.Count == 0) _channels.Remove(c.Key);
+            foreach (var s in c.Sessions)
+                if (!c.IsSystem && AppRouting.TryGet(s.Pid, out var output)) { c.Output = output; break; }
+            if (c.Sessions.Count == 0 && Environment.TickCount64 >= c.KeepUntil) _channels.Remove(c.Key);
         }
 
         var channels = _channels.Values.ToArray();
@@ -360,7 +374,7 @@ public sealed class AudioEngine : IDisposable
             ctl.GetProcessId(out int pid);
             string? path = system ? null : AudioNative.ProcessPath(pid);
             if (!system && path == null) continue; // process already gone
-            AddSession(new Session(d, sid, ctl) { Seen = true }, system ? "system" : KeyFor(path!), path, system);
+            AddSession(new Session(d, sid, pid, ctl) { Seen = true }, system ? "system" : KeyFor(path!), path, system);
         }
     }
 

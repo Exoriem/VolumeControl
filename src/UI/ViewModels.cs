@@ -53,6 +53,7 @@ public sealed class RowModel : Observable
         _limit = Math.Round(c.Limit * 100);
         _muted = c.Muted;
         _active = c.Active;
+        Sync();
     }
 
     /// Picks up changes made outside our window.
@@ -62,7 +63,23 @@ public sealed class RowModel : Observable
         if (Set(ref _volume, v, nameof(Volume))) Raise(nameof(Glyph));
         if (Set(ref _muted, Channel.Muted, nameof(Muted))) Raise(nameof(Glyph));
         Set(ref _active, Channel.Active, nameof(Active));
+        var device = Channel.Output is { } id ? _engine.Devices.FirstOrDefault(d => d.Id == id) : null;
+        Set(ref _output, device?.Name, nameof(Output));
+        Set(ref _outputShort, device == null ? null : ShortName(device), nameof(OutputShort));
     }
+
+    /// "Headphones (Realtek(R) Audio)" is just "Headphones", unless two devices are called that.
+    string ShortName(DeviceInfo device)
+    {
+        static string Cut(string n) => n.IndexOf(" (") is > 0 and var i ? n[..i] : n;
+        string name = Cut(device.Name);
+        return _engine.Devices.Count(d => Cut(d.Name) == name) > 1 ? device.Name : name;
+    }
+
+    string? _output, _outputShort;
+    /// The device picked for this app; null when it follows the default one.
+    public string? Output => _output;
+    public string? OutputShort => _outputShort;
 
     public double Volume
     {

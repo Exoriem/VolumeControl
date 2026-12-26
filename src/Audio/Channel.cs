@@ -32,6 +32,9 @@ public sealed class Channel(string key, string? exePath, bool isSystem) : ILevel
     /// Not counted in, nor turned down by, the system-wide limit.
     public volatile bool SkipGlobal;
 
+    /// Device picked for this app, null = follows the default one. Change it with AudioEngine.SetOutput.
+    public volatile string? Output;
+
     public volatile bool Active;
     /// Loudest this app can get right now (system volume x app volume), on the slider scale.
     public volatile float CeilingLevel;
@@ -43,14 +46,17 @@ public sealed class Channel(string key, string? exePath, bool isSystem) : ILevel
 
     internal readonly List<Session> Sessions = [];
     internal readonly GainEnvelope Envelope = new();
+    /// While it moves to another device it may briefly have no session; it must not lose its volume then.
+    internal long KeepUntil;
     internal float Level; // amplitude before limiting, this pass
     internal bool EffectiveMute;
 }
 
-internal sealed class Session(Device device, string id, IAudioSessionControl2 ctl)
+internal sealed class Session(Device device, string id, int pid, IAudioSessionControl2 ctl)
 {
     public readonly Device Device = device;
     public readonly string Id = id;
+    public readonly int Pid = pid;
     public readonly IAudioSessionControl2 Control = ctl;
     public readonly IAudioMeterInformation Meter = (IAudioMeterInformation)ctl;
     public readonly ISimpleAudioVolume Vol = (ISimpleAudioVolume)ctl;

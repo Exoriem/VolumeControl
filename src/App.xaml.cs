@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,6 +11,8 @@ namespace VolumeControl;
 
 public partial class App : Application
 {
+    [LibraryImport("user32.dll")] private static partial int AllowSetForegroundWindow(int pid);
+
     public static bool Quitting { get; private set; }
 
     Mutex? _single;
@@ -28,7 +31,8 @@ public partial class App : Application
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "VolumeControl.Quit");
         bool quitAsked = e.Args.Contains("--quit");
         if (first && quitAsked) { Quitting = true; Shutdown(); return; }
-        if (!first) { (quitAsked ? quit : show).Set(); Quitting = true; Shutdown(); return; }
+        // This process was just started by the user, so it may pass on its right to come to the front.
+        if (!first) { AllowSetForegroundWindow(-1); (quitAsked ? quit : show).Set(); Quitting = true; Shutdown(); return; }
 
         DispatcherUnhandledException += (_, x) => { Settings.Log(x.Exception); x.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, x) => { if (x.ExceptionObject is Exception ex) Settings.Log(ex); _engine?.Dispose(); };

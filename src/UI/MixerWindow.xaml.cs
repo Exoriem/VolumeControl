@@ -19,6 +19,7 @@ public partial class MixerWindow : Window
     [LibraryImport("dwmapi.dll")] private static partial int DwmFlush();
     [LibraryImport("gdi32.dll")] private static partial IntPtr CreateRectRgn(int l, int t, int r, int b);
     [LibraryImport("user32.dll")] private static partial int SetWindowRgn(IntPtr h, IntPtr rgn, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+    [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int key);
 
     readonly MixerModel _model;
     readonly Settings _settings;
@@ -27,7 +28,7 @@ public partial class MixerWindow : Window
     long _hiddenAt;
     bool _loading = true; // setting a switch from code must not count as the user flipping it
     bool _open;
-    IntPtr _handle;
+    IntPtr _handle, _inFront; // _inFront: the window that kept the focus when Windows refused to activate this one
     (Point cursor, double left, double top)? _drag;
 
     public MixerWindow(MixerModel model, Settings settings, TrayIcon tray)
@@ -39,6 +40,8 @@ public partial class MixerWindow : Window
         PaintPin();
         ShowRelease();
         (Loc.Language == "pl" ? LangPl : LangEn).IsChecked = true;
+        VersionText.Text = Updates.Current;
+        ShowUpdate(_update);
         _loading = false;
         Activated += (_, _) => Dispatcher.BeginInvoke(() => { if (_open && IsActive) GlobalWheel.Start(TurnMaster); }, System.Windows.Threading.DispatcherPriority.Background);
         Deactivated += (_, _) => { GlobalWheel.Stop(); if (!_settings.Pinned) HideMixer(); };
@@ -70,6 +73,7 @@ public partial class MixerWindow : Window
         Loc.Use(_settings.Language = s == LangPl ? "pl" : "en");
         _settings.SaveSoon();
         ShowRelease();
+        ShowUpdate(_update);
         HotkeyHint.SetResourceReference(TextBlock.TextProperty, "L.HotkeysHint");
         ListHotkeys();
     }
@@ -94,6 +98,7 @@ public partial class MixerWindow : Window
     {
         if (_open) { Activate(); return; }
         _open = true;
+        _inFront = 0;
         ShowActivated = true;
         _model.Sync();
         ShowPage(false);
@@ -128,7 +133,22 @@ public partial class MixerWindow : Window
         if ((_sinceSync += dt) < 0.1) return;
         _sinceSync = 0;
         _model.Sync();
+        HideIfLeft();
     }
+
+    /// Windows may refuse to activate the window (a full screen game, a second launch). Deactivated never comes then,
+    /// so the mixer would stay on the screen: hide it once another window is used or anything outside is clicked.
+    void HideIfLeft()
+    {
+        if (IsActive || _settings.Pinned) { _inFront = 0; return; }
+        var front = AudioNative.GetForegroundWindow();
+        bool clicked = (GetAsyncKeyState(1) | GetAsyncKeyState(2)) != 0; // held now or pressed since the last check
+        if (front == 0 || front == _handle) return;
+        if (_inFront == 0) { _inFront = front; return; }
+        if (front != _inFront || clicked && !PointerOverFrame()) HideMixer();
+    }
+
+    bool PointerOverFrame() => TrayIcon.CursorAt() is var p && new Rect(Frame.PointToScreen(new(0, 0)), Frame.PointToScreen(new(Frame.ActualWidth, Frame.ActualHeight))).Contains(p.x, p.y);
 
     /// Sits in the screen corner next to the notification area, whichever edge the taskbar is on.
     void Anchor()
@@ -160,6 +180,7 @@ public partial class MixerWindow : Window
 
     void ShowPage(bool settings)
     {
+        if (settings && _update != "UpdateBusy") ShowUpdate("UpdateCheck");
         MixerPage.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -353,6 +374,31 @@ public partial class MixerWindow : Window
     }
 
     void OnGitHub(object s, RoutedEventArgs e) => Launch("https://github.com/Exoriem");
+
+    string _update = "UpdateCheck", _newVersion = ""; // the text shown under the version number
+
+    async void OnUpdate(object s, RoutedEventArgs e)
+    {
+        if (_update == "UpdateFound") { Launch(Updates.Repo); return; }
+        ShowUpdate("UpdateBusy");
+        try
+        {
+            var latest = await Updates.Check();
+            _newVersion = latest ?? "";
+            ShowUpdate(latest == null ? "UpdateLatest" : "UpdateFound");
+        }
+        catch { ShowUpdate("UpdateFailed"); } // no connection
+    }
+
+    void ShowUpdate(string state)
+    {
+        _update = state;
+        UpdateText.Text = Loc.T(state) + (state == "UpdateFound" ? _newVersion : "");
+        AutomationProperties.SetName(UpdateLink, UpdateText.Text);
+        bool link = state is not ("UpdateBusy" or "UpdateLatest");
+        UpdateLink.IsHitTestVisible = UpdateLink.Focusable = link;
+        UpdateLink.SetResourceReference(ForegroundProperty, link ? "Accent" : "Quiet");
+    }
 
     /// The classic Sound window with the Playback and Recording tabs.
     void OnSoundPanel(object s, RoutedEventArgs e) => Launch("control.exe", "mmsys.cpl,,0");

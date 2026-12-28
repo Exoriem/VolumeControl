@@ -55,6 +55,7 @@ public sealed unsafe partial class TrayIcon : IDisposable
     public event Action? LeftClick, MiddleClick, RightClick;
     public event Action<int>? Wheel;
     public IntPtr Handle => _hwnd.Handle;
+    public static (int x, int y) CursorAt() { GetCursorPos(out var p); return (p.X, p.Y); }
 
     public TrayIcon()
     {

@@ -133,7 +133,15 @@
             <TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Hotkeys}"/>
             <TextBlock x:Name="HotkeyHint" Style="{StaticResource SettingHint}" Text="{DynamicResource L.HotkeysHint}"/>
             <StackPanel x:Name="HotkeyList" Margin="0,8,0,0"/>
-            <Border Background="{StaticResource Panel2}" CornerRadius="6" Padding="16,12,16,9" Margin="0,14,0,0">
+            <TextBlock Foreground="{StaticResource Quiet}" FontSize="12" HorizontalAlignment="Center" Margin="0,16,0,0"><Run Text="VolumeControl" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{DynamicResource L.Version}"/><Run x:Name="VersionText"/></TextBlock>
+            <Button x:Name="UpdateLink" Style="{StaticResource Link}" Click="OnUpdate" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite">
+              <TextBlock x:Name="UpdateText" FontSize="12" FontWeight="SemiBold">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                  <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter Property="TextDecorations" Value="Underline"/></DataTrigger>
+                </Style.Triggers></Style></TextBlock.Style>
+              </TextBlock>
+            </Button>
+            <Border Background="{StaticResource Panel2}" CornerRadius="6" Padding="16,12,16,9" Margin="0,8,0,0">
               <StackPanel HorizontalAlignment="Center">
                 <TextBlock HorizontalAlignment="Center"><Run Text="{DynamicResource L.Creator}"/><Run Text="Exoriem" FontWeight="SemiBold"/></TextBlock>
                 <Button Style="{StaticResource Link}" Click="OnGitHub" Margin="0,5,0,0" AutomationProperties.Name="https://github.com/Exoriem">

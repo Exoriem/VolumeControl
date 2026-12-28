@@ -9,7 +9,7 @@
     <RootNamespace>VolumeControl</RootNamespace>
     <AssemblyName>VolumeControl</AssemblyName>
     <AssemblyTitle>VolumeControl</AssemblyTitle>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\VolumeControl.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

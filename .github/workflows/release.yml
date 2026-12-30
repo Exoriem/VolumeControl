@@ -6,23 +6,22 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: v1.1.1
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - shell: pwsh
+      - name: Publish self-contained Windows x64 executable
         run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          ./build.ps1
-          Compress-Archive dist/VolumeControl.exe dist/VolumeControl-Win11-x64.zip
-          Get-FileHash dist/*
-      - shell: pwsh
+          echo "a7470b5a476c9b31d2ee084f8cbb768a2067ca4168177c6fb1d6b432fae226e0  native/Speaker.dll" | sha256sum -c
+          dotnet publish src/VolumeControl.csproj -p:EnableWindowsTargeting=true -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o dist
+          cd dist
+          zip -3 VolumeControl-Win11-x64.zip VolumeControl.exe
+          sha256sum *
+      - name: Attach binaries to draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload v1.1.1 dist/VolumeControl.exe dist/VolumeControl-Win11-x64.zip

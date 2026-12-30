@@ -4,9 +4,8 @@ A volume mixer for Windows with a limiter that turns down sounds that are too lo
 
 ## Download and run
 
-1. Install the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) if you do not have it yet.
-2. Download `VolumeControl.exe` from the [latest release](https://github.com/Exoriem/VolumeControl/releases/latest).
-3. Put it in any folder and run it. It is a single file, nothing is installed.
+1. Download `VolumeControl.exe` from the [latest release](https://github.com/Exoriem/VolumeControl/releases/latest).
+2. Run the file from any folder. The .NET 10 runtime is included.
 
 Requires 64-bit Windows 10 or 11. The file is not digitally signed, so Windows may show a warning on the first start. Choose **More info → Run anyway**.
 
@@ -43,9 +42,15 @@ If the icon is hidden, drag it from under the **^** arrow to the taskbar.
 - It reacts in about 12 ms, so the very beginning of a loud sound still gets through.
 - When the program closes, all apps return to their own volume. After a crash this happens at the next start.
 
+## Experimental Windows 11 speaker replacement
+
+On Windows 11 x64, enabling **Replace the Windows volume icon** loads a bundled XAML diagnostics module into Windows Explorer. The app extracts the module to `%LOCALAPPDATA%\VolumeControl\Modules`. It targets the speaker in Quick Settings on the primary taskbar. No Windhawk installation is required. The Windows 10 path remains unchanged.
+
+To test, toggle replacement, check that the speaker disappears and network and battery remain usable, then quit VolumeControl and check that the speaker returns. The module stays loaded until Explorer exits. Windows updates or other XAML tools can interfere. If the taskbar misbehaves, quit VolumeControl and restart Windows Explorer from Task Manager.
+
 ## Build from source
 
-Requires the .NET 10 SDK. Run `build.ps1`; the result is `dist\VolumeControl.exe`.
+Run `build.ps1` from an x64 Visual Studio developer PowerShell with MSVC, the Windows SDK and the .NET 10 SDK installed. The output is `dist\VolumeControl.exe`.
 
 - `src\Audio\`: Windows audio sessions and devices (`AudioEngine.cs`), limiter (`Limiter.cs`), Core Audio (`CoreAudio.cs`)
 - `src\Shell\`: tray icon, keyboard shortcuts, starting with Windows

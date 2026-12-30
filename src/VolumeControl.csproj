@@ -9,11 +9,14 @@
     <RootNamespace>VolumeControl</RootNamespace>
     <AssemblyName>VolumeControl</AssemblyName>
     <AssemblyTitle>VolumeControl</AssemblyTitle>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\VolumeControl.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../native/Speaker.dll" LogicalName="Speaker.dll" />
+  </ItemGroup>
 </Project>

@@ -51,6 +51,7 @@ public sealed unsafe partial class TrayIcon : IDisposable
     (int waves, bool muted, bool limiting, bool light) _look = (-1, false, false, false);
     bool _wheelArmed, _windowsHidden;
     Rect _iconRect;
+    SpeakerVisibility? _speaker;
 
     public event Action? LeftClick, MiddleClick, RightClick;
     public event Action<int>? Wheel;
@@ -144,6 +145,12 @@ public sealed unsafe partial class TrayIcon : IDisposable
     public bool HideWindowsIcon(bool hide)
     {
         _windowsHidden = hide;
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            if (hide) (_speaker ??= new SpeakerVisibility()).Connect();
+            else { _speaker?.Dispose(); _speaker = null; }
+            return true;
+        }
         var d = new NotifyIconData { Size = sizeof(NotifyIconData), Flags = FGuid | FState, Guid = WindowsVolumeIcon, State = hide ? 1 : 0, StateMask = 1 };
         return Shell_NotifyIconW(Modify, ref d);
     }

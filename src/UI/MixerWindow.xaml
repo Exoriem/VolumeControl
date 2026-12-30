@@ -128,7 +128,7 @@
             <DockPanel Margin="0,0,0,18">
               <ToggleButton x:Name="HideWin" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnHideWindowsIcon" Unchecked="OnHideWindowsIcon" AutomationProperties.Name="{DynamicResource L.Replace}"/>
               <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Replace}"/>
-                <TextBlock Style="{StaticResource SettingHint}" Text="{DynamicResource L.ReplaceHint}"/></StackPanel>
+                <TextBlock x:Name="SpeakerHint" Style="{StaticResource SettingHint}" Text="{DynamicResource L.ReplaceHint}"/></StackPanel>
             </DockPanel>
             <TextBlock Style="{StaticResource SettingTitle}" Text="{DynamicResource L.Hotkeys}"/>
             <TextBlock x:Name="HotkeyHint" Style="{StaticResource SettingHint}" Text="{DynamicResource L.HotkeysHint}"/>

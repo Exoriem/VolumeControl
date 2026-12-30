@@ -350,6 +350,7 @@ public partial class MixerWindow : Window
         HideWin.IsChecked = _settings.HideWindowsIcon;
         _loading = false;
         ShowPage(true);
+        CheckSpeaker();
         Back.Focus();
     }
 
@@ -365,11 +366,32 @@ public partial class MixerWindow : Window
         _loading = false;
     }
 
+    int _speakerCheck;
+    async void CheckSpeaker()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        int check = ++_speakerCheck;
+        SpeakerHint.SetResourceReference(TextBlock.TextProperty, "L.SpeakerExperiment");
+        if (!_settings.HideWindowsIcon) return;
+        for (int i = 0; i < 10; ++i)
+        {
+            if (SpeakerVisibility.Hidden)
+            {
+                SpeakerHint.SetResourceReference(TextBlock.TextProperty, "L.SpeakerHidden");
+                return;
+            }
+            await Task.Delay(500);
+            if (check != _speakerCheck || !SettingsPage.IsVisible) return;
+        }
+        SpeakerHint.SetResourceReference(TextBlock.TextProperty, "L.SpeakerFailed");
+    }
+
     void OnHideWindowsIcon(object s, RoutedEventArgs e)
     {
         if (_loading) return;
         _settings.HideWindowsIcon = HideWin.IsChecked == true;
         _tray.HideWindowsIcon(_settings.HideWindowsIcon);
+        CheckSpeaker();
         _settings.SaveSoon();
     }
 
